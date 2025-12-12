@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"/>
+<title>Citations — Enrichment</title>
+<style>body{font-family:sans-serif;margin:20px} table{border-collapse:collapse} td,th{border:1px solid #ccc;padding:6px 10px}</style>
+</head>
+<body>
+<h2>Citations</h2>
+<p>JSONL: C:\Users\cardi\Git\data\active_ripple\enrichment\citations.jsonl</p>
+<div id="stats"></div>
+<table id="ct"><thead><tr><th>#</th><th>title</th><th>source</th><th>url</th><th>tags</th></tr></thead><tbody></tbody></table>
+<script>
+async function load(){
+  const path = 'file:///C:/Users/cardi/Git/data/active_ripple/enrichment/citations.jsonl';
+  const res = await fetch(path).catch(()=>null);
+  if(!res){document.body.insertAdjacentHTML('beforeend','<p>Open JSONL in an editor if browser blocks file://</p>');return}
+  const text = await res.text();
+  const lines = text.trim().split(/\r?\n/);
+  const rows = [];
+  for(let i=0;i<Math.min(lines.length,200);i++){
+    try{ const o = JSON.parse(lines[i]); rows.push(o); }catch(e){}
+  }
+  document.getElementById('stats').textContent = `showing ${rows.length} of ${lines.length} records`;
+  const tbody = document.querySelector('#ct tbody');
+  rows.forEach((o,idx)=>{
+    const tr=document.createElement('tr');
+    const tds=[idx+1,(o.title||'').slice(0,140),(o.source_id||''),(o.canonical_url||o.url||''),(Array.isArray(o.tags)?o.tags.join(','):'' )];
+    tds.forEach(v=>{const td=document.createElement('td'); td.textContent=v; tr.appendChild(td)});
+    tbody.appendChild(tr);
+  });
+}
+load();
+</script>
+</body></html>
+

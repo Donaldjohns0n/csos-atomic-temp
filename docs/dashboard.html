@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"/>
+<title>Atomic Context — Daily Summary</title>
+<style>body{font-family:sans-serif;margin:20px} table{border-collapse:collapse} td,th{border:1px solid #ccc;padding:6px 10px} .panel{margin:12px 0;padding:10px;border:1px solid #ddd}</style>
+</head>
+<body>
+<h2>Daily Summary</h2>
+<div class="panel" id="status">
+  <strong>Status:</strong>
+  <div id="s-last">Loading...</div>
+  <div id="s-slo"></div>
+  <div id="s-dedupe"></div>
+  <div id="s-ledger"></div>
+  <small>Paths: daily_summary.csv, test_slo.ps1 output, dedupe_report.csv, ops_ledger.md</small>
+  <hr>
+</div>
+<p>CSV: C:\Users\cardi\Git\data\active_ripple\status\daily_summary.csv</p>
+<table id="t"><thead><tr><th>timestamp</th><th>rows</th><th>q1_ms</th><th>q2_ms</th><th>q3_ms</th><th>duration_s</th><th>p95_ms</th></tr></thead><tbody></tbody></table>
+<script>
+async function load(){
+  const path = 'file:///C:/Users/cardi/Git/data/active_ripple/status/daily_summary.csv';
+  const res = await fetch(path).catch(()=>null);
+  if(!res){document.body.insertAdjacentHTML('beforeend','<p>Open the CSV in Excel if browser blocks file://</p>');return}
+  const text = await res.text();
+  const rows = text.trim().split(/\r?\n/).slice(1).map(r=>r.split(','));
+  const tbody = document.querySelector('#t tbody');
+  rows.slice(-30).forEach(r=>{const tr=document.createElement('tr'); r.forEach(c=>{const td=document.createElement('td'); td.textContent=c; tr.appendChild(td)}); tbody.appendChild(tr)});
+  // Status panel
+  if(rows.length){
+    const last = rows[rows.length-1];
+    const ts = last[0]; const rowsNum = last[1]; const p95 = last[6];
+    document.getElementById('s-last').textContent = `Last run: ${ts} — rows=${rowsNum} p95_ms=${p95}`;
+  }
+  try {
+    const ded = await fetch('file:///C:/Users/cardi/Git/data/active_ripple/status/dedupe_report.csv').then(r=>r.text());
+    const lines = ded.trim().split(/\r?\n/); const n = Math.max(0, lines.length-1);
+    document.getElementById('s-dedupe').textContent = `Dedupe report entries: ${n}`;
+  } catch {}
+  try {
+    const leg = await fetch('file:///C:/Users/cardi/Git/data/active_ripple/ops_ledger.md').then(r=>r.text());
+    const le = leg.trim().split(/\r?\n/).slice(-2).join(' | ');
+    document.getElementById('s-ledger').textContent = `Ledger: ${le}`;
+  } catch {}
+}
+load();
+</script>
+</body></html>

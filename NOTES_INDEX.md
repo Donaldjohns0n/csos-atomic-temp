@@ -1,0 +1,22 @@
+# Notes Index (CSOS/Master-Quest)
+
+- config/
+  - .codex.yml
+  - tag_index.yaml
+- docs/framework/
+  - CSOS.md, RCP.md, Glossary.md, mindspace_index.md, regeneration_protocol.yaml
+- docs/setup/
+  - ENVIRONMENT.md (todo)
+- docs/rollback/
+  - rollback_instructions.md (todo)
+- tasks/
+  - activity_log.yaml
+- reflection/
+  - validation_pass_manual_02.md, ripple_missing_audit.md
+- scripts/
+  - check_frontmatter.py, check_tags.py, link_lint.py
+- gamification/
+  - badges.yaml
+- prompts/ (todo)
+- agents/ (todo)
+- research/ (todo)

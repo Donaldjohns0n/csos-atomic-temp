@@ -1,0 +1,13 @@
+---
+created_by: Codex
+generated_from: Recursive_Framework_Audit.md
+generation_date: 2025-07-02
+scaffold_tag: "#codex"
+integrity_hash: "{{sha256}}"
+---
+
+badges:
+  - name: Scaffold Adept
+    threshold: 50
+  - name: Validator Lvl 1
+    threshold: 100

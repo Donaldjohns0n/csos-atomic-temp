@@ -1,0 +1,35 @@
+---
+created_by: Codex
+generated_from: Recursive_Framework_Audit.md
+generation_date: 2025-07-02
+scaffold_tag: "#codex"
+integrity_hash: "{{sha256}}"
+---
+
+- "#csos/Core"
+- "#csos/Governance"
+- "#csos/Validation"
+- "#csos/Knowledge"
+- "#csos/Execution"
+- "#csos/ISML"
+- "#csos/Relational"
+- "#codex"
+- "#agent/Codex"
+- "#agent/validator"
+- "#agent/fusl"
+- "#agent/reflection"
+- "#agent/onboard"
+- "#ripple"
+- "#ripple/contradiction"
+- "#ripple-map"
+- "#loop/0"
+
+---
+created_by: Codex
+generated_from: Recursive_Framework_Audit.md
+generation_date: 2025-07-02
+scaffold_tag: "#codex"
+integrity_hash: "{{sha256}}"
+---
+
+[]

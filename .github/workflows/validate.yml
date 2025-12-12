@@ -1,0 +1,131 @@
+name: Validate
+
+on:
+  push:
+    branches:
+      - main
+      - 'codex/*'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.x'
+      - name: Install deps
+        run: pip install -r requirements.txt
+      - name: Get changed files
+        id: files
+        run: |
+          git fetch origin ${{ github.event.before }}
+          echo "files=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E '\.(md|yaml)$' | tr '\n' ' ')" >> $GITHUB_OUTPUT
+      - name: Install deps
+        run: pip install -r requirements.txt
+      - name: Check front matter
+        run: |
+          files="${{ steps.files.outputs.files }}"
+          if [ -n "$files" ]; then
+            python scripts/check_frontmatter.py $files
+          fi
+      - name: Check tag compliance
+        run: |
+          files="${{ steps.files.outputs.files }}"
+          if [ -n "$files" ]; then
+            python scripts/check_tags.py $files
+          fi
+      - name: Lint links
+        run: |
+          files="${{ steps.files.outputs.files }}"
+          if [ -n "$files" ]; then
+            python scripts/link_lint.py $files
+          fi
+      - name: Record validation
+        if: always()
+        run: |
+          mkdir -p reflection
+          echo "# Validation Run" > reflection/validation_pass_${{ github.run_id }}.md
+          echo "badge_increments: '+2 XP'" >> reflection/validation_pass_${{ github.run_id }}.md
+          echo "tags: ['#csos/ISML']" >> reflection/validation_pass_${{ github.run_id }}.md
+      - name: Summarize validation
+        if: always()
+        run: |
+          mkdir -p codex_logs
+          echo "validator: frontmatter_and_tags" > codex_logs/validation_run_${{ github.run_id }}.md
+          echo "files: ${{ steps.files.outputs.files }}" >> codex_logs/validation_run_${{ github.run_id }}.md
+          echo "status: ${{ job.status }}" >> codex_logs/validation_run_${{ github.run_id }}.md
+      - name: Upload results
+        uses: actions/upload-artifact@v3
+        with:
+          name: validation
+          path: reflection/validation_pass_${{ github.run_id }}.md
+name: Validate
+
+on:
+  push:
+    branches:
+      - main
+      - 'codex/*'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.x'
+      - name: Install deps
+        run: pip install -r requirements.txt
+      - name: Get changed files
+        id: files
+        run: |
+          git fetch origin ${{ github.event.before }}
+          echo "files=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E '\.(md|yaml)$' | tr '\n' ' ')" >> $GITHUB_OUTPUT
+      - name: Check front matter
+        run: |
+          files="${{ steps.files.outputs.files }}"
+          if [ -n "$files" ]; then
+            python scripts/check_frontmatter.py $files
+          fi
+      - name: Check tag compliance
+        run: |
+          files="${{ steps.files.outputs.files }}"
+          if [ -n "$files" ]; then
+            python scripts/check_tags.py $files
+          fi
+      - name: Lint links
+        run: |
+          files="${{ steps.files.outputs.files }}"
+          if [ -n "$files" ]; then
+            python scripts/link_lint.py $files
+          fi
+      - name: Record validation
+        if: always()
+        run: |
+          mkdir -p reflection
+          echo "# Validation Run" > reflection/validation_pass_${{ github.run_id }}.md
+          echo "badge_increments: '+2 XP'" >> reflection/validation_pass_${{ github.run_id }}.md
+          echo "tags: ['#csos/ISML']" >> reflection/validation_pass_${{ github.run_id }}.md
+      - name: Summarize validation
+        if: always()
+        run: |
+          mkdir -p codex_logs
+          echo "validator: frontmatter_and_tags" > codex_logs/validation_run_${{ github.run_id }}.md
+          echo "files: ${{ steps.files.outputs.files }}" >> codex_logs/validation_run_${{ github.run_id }}.md
+          echo "status: ${{ job.status }}" >> codex_logs/validation_run_${{ github.run_id }}.md
+      - name: Upload results
+        uses: actions/upload-artifact@v3
+        with:
+          name: validation
+          path: reflection/validation_pass_${{ github.run_id }}.md
+      - name: Log validation summary
+        if: always()
+        run: |
+          ts=$(date +%s)
+          echo "- run_id: ${{ github.run_id }}" >> codex_logs/validation_run_${ts}.md
+          echo "  branch: ${{ github.ref }}" >> codex_logs/validation_run_${ts}.md
+          echo "  result: ${{ job.status }}" >> codex_logs/validation_run_${ts}.md

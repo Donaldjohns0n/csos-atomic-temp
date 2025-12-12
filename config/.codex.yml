@@ -1,0 +1,43 @@
+codex:
+  purpose: "Scaffold recursive system architecture from Recursive_Framework_Audit.md"
+  default_branch_prefix: "codex/"
+
+  allowed_actions:
+    - write_markdown
+    - scaffold_file
+    - generate_mermaid
+    - extract_tags
+    - populate_tag_index
+    - create_atomic_note
+
+  restricted_actions:
+    - change_logic_blocks
+    - write_to_non_md_or_yaml_files
+    - commit_to_main_without_review
+  modify_docs_allowed_only_if: "#codex"
+
+  trigger_conditions:
+    - on_commit: ["Recursive_Framework_Audit.md"]
+    - on_tag: ["#codex", "#csos/Core"]
+
+  output_directories:
+    - docs/
+    - ripple/
+    - agents/
+    - prompts/
+    - codex_logs/
+
+  compliance:
+    audit_required: true
+    require_frontmatter: true
+    requires_tags:
+      - "#csos/{pillar}"
+      - "#agent/{name}"
+      - "#ripple/{concept}"
+      - "#loop/{depth}"
+  rollback_trigger: "#rollback"
+
+  fallback:
+    if_conflict:
+      - log_to: codex_logs/conflict_log.md
+      - require_user_review: true

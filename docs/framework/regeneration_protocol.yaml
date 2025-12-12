@@ -1,0 +1,32 @@
+---
+created_by: Codex
+generated_from: regeneration_protocol
+generation_date: 2025-07-02
+scaffold_tag: "#codex"
+integrity_hash: "{{sha256}}"
+---
+
+regeneration_protocol:
+  trigger:
+    - on_tag: ["#loop-validated", "#codex-pass"]
+    - on_file_change: ["docs/*.md", "scripts/*.py"]
+    - on_timer: "weekly"
+  intake:
+    - collect_all_with_tags: ["#validator", "#protocol", "#governance"]
+    - log_input_sources
+  evaluation:
+    - run_validation_suite:
+        components:
+          - check_frontmatter
+          - check_tags
+          - link_lint
+        summary_to: "codex_logs/validation_run_{{date}}.md"
+    - if_failure:
+        tag_files: "#needs-repair"
+        route_to: "Repair Lab"
+  synthesis:
+    - reformat_logs
+    - update activity_log.yaml
+  finalization:
+    - tag_with: "#loop-validated"
+    - commit_to_git: true

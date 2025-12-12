@@ -1,0 +1,21 @@
+# Ignore heavy or sensitive paths
+.venv/
+*.zip
+*.7z
+*.exe
+*.msi
+*.png
+*.jpg
+*.jpeg
+*.csv
+*.xlsx
+__pycache__/
+node_modules/
+data/logs/
+data/active_ripple/
+personal*/
+*_export*/
+*chat.html
+*conversations.json
+*notes.jsonl
+*paradoxes.jsonl

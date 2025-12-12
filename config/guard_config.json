@@ -1,0 +1,15 @@
+{
+  "allowlist": [
+    "C:/Users/cardi/Git/data/active_ripple",
+    "C:/Users/cardi/Git/data/logs"
+  ],
+  "blocklist": [
+    "C:/Users/cardi/Downloads",
+    "C:/Users/cardi/Desktop",
+    "C:/Users/cardi/Documents",
+    "C:/Users/cardi/Git/temp_restore"
+  ],
+  "notes_output_root": "C:/Users/cardi/Git/data/active_ripple",
+  "logs_root": "C:/Users/cardi/Git/data/logs",
+  "enforce": true
+}

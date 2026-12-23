@@ -11,20 +11,39 @@
 <script>
 async function load(){
   const path = 'file:///C:/Users/cardi/Git/data/active_ripple/enrichment/citations.jsonl';
-  const res = await fetch(path).catch(()=>null);
-  if(!res){document.body.insertAdjacentHTML('beforeend','<p>Open JSONL in an editor if browser blocks file://</p>');return}
-  const text = await res.text();
-  const lines = text.trim().split(/\r?\n/);
-  const rows = [];
-  for(let i=0;i<Math.min(lines.length,200);i++){
-    try{ const o = JSON.parse(lines[i]); rows.push(o); }catch(e){}
+  const stats = document.getElementById('stats');
+  let text;
+  try {
+    const res = await fetch(path);
+    if (res.ok === false) throw Error('HTTP '+res.status);
+    text = await res.text();
+  } catch {
+    stats.textContent = 'Citations unavailable (file read failed); record count unknown.';
+    return;
   }
-  document.getElementById('stats').textContent = `showing ${rows.length} of ${lines.length} records`;
+  const lines = text.split(/\r?\n/).filter(line=>line.trim()!=='');
+  const rows = [];
+  let malformed=0;
+  for (const line of lines) {
+    try {
+      const o=JSON.parse(line);
+      if (!o || typeof o!=='object' || Array.isArray(o) ||
+          typeof o.title!=='string' || !o.title.trim() ||
+          typeof o.source_id!=='string' || !o.source_id.trim() ||
+          typeof (o.canonical_url || o.url)!=='string' || !(o.canonical_url || o.url).trim()) throw Error('invalid citation');
+      rows.push(o);
+    } catch { malformed++; }
+  }
+  const shown=rows.slice(0,200);
+  stats.textContent = `Showing ${shown.length} of ${rows.length} valid records; ${lines.length} nonblank input lines; ${malformed} malformed or incomplete. `+
+    (rows.length>200 ? 'Display limited to 200; all lines checked. ' : '')+
+    (lines.length===0 ? 'No records in this readable file; acquisition status unknown.' :
+     malformed ? 'Partial input; do not infer complete coverage.' : 'Readable snapshot; freshness not established.');
   const tbody = document.querySelector('#ct tbody');
-  rows.forEach((o,idx)=>{
+  shown.forEach((o,idx)=>{
     const tr=document.createElement('tr');
-    const tds=[idx+1,(o.title||'').slice(0,140),(o.source_id||''),(o.canonical_url||o.url||''),(Array.isArray(o.tags)?o.tags.join(','):'' )];
-    tds.forEach(v=>{const td=document.createElement('td'); td.textContent=v; tr.appendChild(td)});
+    const tds=[idx+1,o.title.slice(0,140),o.source_id,o.canonical_url||o.url,Array.isArray(o.tags)?o.tags.join(','):''];
+    tds.forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
     tbody.appendChild(tr);
   });
 }

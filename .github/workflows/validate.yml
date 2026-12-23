@@ -5,127 +5,121 @@ on:
     branches:
       - main
       - 'codex/*'
+      - 'review/*'
 
 jobs:
+  validate-readers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Validate HTML reader behavior
+        run: |
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          const fs=require('node:fs');
+          async function render(html,files){
+            const code=html.match(/<script>([\s\S]*?)<\/script>/);
+            assert.ok(code,'expected script block');
+            const nodes={};
+            const node=()=>({children:[],textContent:'',appendChild(x){this.children.push(x)},insertAdjacentHTML(){}});
+            const document={body:node(),getElementById(id){return nodes[id]??=node()},querySelector(s){return nodes[s]??=node()},createElement(){return node()}};
+            const fetch=async url=>{
+              const name=url.split('/').pop();
+              if(!Object.hasOwn(files,name))throw Error('fixture unavailable');
+              return typeof files[name]==='string'?{ok:true,text:async()=>files[name]}:{ok:false,status:404,text:async()=>''};
+            };
+            const script=code[1].replace(/load\(\);\s*$/,'return load();');
+            assert.notEqual(script,code[1],'entry point absent');
+            await new Function('document','fetch',script)(document,fetch);
+            return nodes;
+          }
+          async function suite(html){
+            let passed=0;
+            const check=async(name,fn)=>{await fn();passed++;console.log('PASS '+name)};
+            const citation=JSON.stringify({title:'Fixture title',source_id:'fixture',canonical_url:'https://example.invalid/test',tags:['fixture']});
+            const csv='timestamp,rows,q1_ms,q2_ms,q3_ms,duration_s\n"2025-01-01T00:00:00Z",2,1,4,3,5,4\n';
+            const ded='content_hash,source_id,count\nkey,fixture,1\n';
+            const ledger='- 2026-01-01T00:00:00Z - RUN nightly dups=0 p95_ms=4\n';
+            const renderCit=files=>render(html[0],files);
+            const renderDash=files=>render(html[1],files);
+            const msg=(x,id)=>x[id]?.textContent||'';
+            await check('citation positive 60',async()=>{const x=await renderCit({'citations.jsonl':Array(60).fill(citation).join('\n')});assert.match(msg(x,'stats'),/Showing 60 of 60 valid records; 60 nonblank input lines; 0 malformed/);assert.equal(x['#ct tbody'].children.length,60)});
+            await check('citation empty',async()=>{const x=await renderCit({'citations.jsonl':''});assert.match(msg(x,'stats'),/Showing 0 of 0 valid records/);assert.match(msg(x,'stats'),/acquisition status unknown/)});
+            await check('citation unavailable',async()=>{const x=await renderCit({});assert.match(msg(x,'stats'),/unavailable.*count unknown/)});
+            await check('citation HTTP error',async()=>{const x=await renderCit({'citations.jsonl':{bad:true}});assert.match(msg(x,'stats'),/unavailable.*count unknown/)});
+            await check('citation malformed',async()=>{const x=await renderCit({'citations.jsonl':[citation,'null','{}','{',citation].join('\n')});assert.match(msg(x,'stats'),/2 of 2 valid records; 5 nonblank input lines; 3 malformed/)});
+            await check('citation truncate display only',async()=>{const x=await renderCit({'citations.jsonl':Array(203).fill(citation).join('\n')+'\n{'});assert.match(msg(x,'stats'),/200 of 203 valid records; 204 nonblank input lines; 1 malformed/);assert.equal(x['#ct tbody'].children.length,200)});
+            await check('dashboard historic vs event and canary max',async()=>{const x=await renderDash({'daily_summary.csv':csv,'dedupe_report.csv':ded,'ops_ledger.md':ledger});assert.match(msg(x,'s-last'),/Last recorded measurement: 2025-01-01T00:00:00Z.*canary max=4 ms.*p95 not measured/);assert.match(msg(x,'s-ledger'),/2026-01-01T00:00:00Z/);assert.match(msg(x,'s-dedupe'),/1 observed groups, 1 reported records, 0 excess/)});
+            await check('dashboard header-only',async()=>{const x=await renderDash({'daily_summary.csv':csv,'dedupe_report.csv':'content_hash,source_id,count\n','ops_ledger.md':ledger});assert.match(msg(x,'s-dedupe'),/header only, 0 groups.*successful processing unknown/)});
+            await check('dashboard independent unavailable',async()=>{const x=await renderDash({'ops_ledger.md':ledger});assert.match(msg(x,'s-last'),/unavailable/);assert.match(msg(x,'s-dedupe'),/unavailable/);assert.match(msg(x,'s-ledger'),/2026-01-01T00:00:00Z/)});
+            await check('dashboard malformed and repeated groups',async()=>{const x=await renderDash({'daily_summary.csv':csv+'invalid,1,2\n','dedupe_report.csv':ded+'key,fixture,1\nbad,row\n','ops_ledger.md':'bad ledger'});assert.match(msg(x,'s-last'),/1 valid \/ 2 data rows; 1 malformed/);assert.match(msg(x,'s-dedupe'),/1 malformed, 1 repeated group rows. Duplicate count unknown/);assert.match(msg(x,'s-ledger'),/execution status unknown/)});
+            await check('dashboard genuine zero',async()=>{const x=await renderDash({'daily_summary.csv':'timestamp,rows,q1_ms,q2_ms,q3_ms,duration_s\n2026-01-01T00:00:00Z,0,0,0,0,0\n','dedupe_report.csv':ded,'ops_ledger.md':'- 2026-01-01T00:03:00Z - SKIP nightly no_source'});assert.match(msg(x,'s-last'),/notes rows=0; canary max=0 ms/);assert.match(msg(x,'s-ledger'),/SKIP nightly/)});
+            assert.equal(passed,11);
+            console.log('READER_FIXTURES_OK '+passed);
+          }
+          suite(['docs/citations.html','docs/dashboard.html'].map(p=>fs.readFileSync(p,'utf8'))).catch(e=>{console.error(e);process.exitCode=1});
+          NODE
   validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
-      - name: Set up Python
-        uses: actions/setup-python@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v4
         with:
           python-version: '3.x'
-      - name: Install deps
-        run: pip install -r requirements.txt
-      - name: Get changed files
-        id: files
+      - name: Check changed Markdown and YAML with existing validators
+        id: docs
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
         run: |
-          git fetch origin ${{ github.event.before }}
-          echo "files=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E '\.(md|yaml)$' | tr '\n' ' ')" >> $GITHUB_OUTPUT
-      - name: Install deps
-        run: pip install -r requirements.txt
-      - name: Check front matter
-        run: |
-          files="${{ steps.files.outputs.files }}"
-          if [ -n "$files" ]; then
-            python scripts/check_frontmatter.py $files
+          set -euo pipefail
+          if [[ "$BEFORE" =~ ^0+$ ]]; then
+            if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+              BEFORE=$(git hash-object -t tree -w /dev/null)
+            else
+              BEFORE=$(git merge-base origin/main "$AFTER")
+            fi
           fi
-      - name: Check tag compliance
-        run: |
-          files="${{ steps.files.outputs.files }}"
-          if [ -n "$files" ]; then
-            python scripts/check_tags.py $files
+          git diff --name-only --diff-filter=ACMR -z "$BEFORE" "$AFTER" > changed_paths
+          files=()
+          while IFS= read -r -d '' path; do
+            case "$path" in *.md|*.yaml) files+=("$path");; esac
+          done < changed_paths
+          echo "selected=${#files[@]}" >> "$GITHUB_OUTPUT"
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo 'No applicable Markdown/YAML files; no validation credit.'
+            echo 'checked=0' >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-      - name: Lint links
-        run: |
-          files="${{ steps.files.outputs.files }}"
-          if [ -n "$files" ]; then
-            python scripts/link_lint.py $files
-          fi
-      - name: Record validation
+          for path in requirements.txt scripts/check_frontmatter.py scripts/check_tags.py scripts/link_lint.py; do
+            test -f "$path" || { printf 'Missing validator prerequisite: %s\n' "$path" >&2; exit 1; }
+          done
+          python -m pip install -r requirements.txt
+          python scripts/check_frontmatter.py "${files[@]}"
+          python scripts/check_tags.py "${files[@]}"
+          python scripts/link_lint.py "${files[@]}"
+          echo "checked=${#files[@]}" >> "$GITHUB_OUTPUT"
+      - name: Record actual legacy validation result
         if: always()
+        env:
+          CHECK_OUTCOME: ${{ steps.docs.outcome }}
+          CHECKED: ${{ steps.docs.outputs.checked }}
+          SELECTED: ${{ steps.docs.outputs.selected }}
+        shell: bash
         run: |
           mkdir -p reflection
-          echo "# Validation Run" > reflection/validation_pass_${{ github.run_id }}.md
-          echo "badge_increments: '+2 XP'" >> reflection/validation_pass_${{ github.run_id }}.md
-          echo "tags: ['#csos/ISML']" >> reflection/validation_pass_${{ github.run_id }}.md
-      - name: Summarize validation
-        if: always()
-        run: |
-          mkdir -p codex_logs
-          echo "validator: frontmatter_and_tags" > codex_logs/validation_run_${{ github.run_id }}.md
-          echo "files: ${{ steps.files.outputs.files }}" >> codex_logs/validation_run_${{ github.run_id }}.md
-          echo "status: ${{ job.status }}" >> codex_logs/validation_run_${{ github.run_id }}.md
+          receipt="reflection/validation_run_${GITHUB_RUN_ID}.md"
+          credit=0
+          if [[ "$CHECK_OUTCOME" == success && "$CHECKED" =~ ^[1-9][0-9]*$ ]]; then credit=2; fi
+          printf '# Validation Run\nlegacy_check_outcome: %s\nselected: %s\nchecked: %s\nbadge_increments: +%s XP\n' "$CHECK_OUTCOME" "${SELECTED:-unknown}" "${CHECKED:-unknown}" "$credit" > "$receipt"
+          if [[ "$credit" == 2 ]]; then cp "$receipt" "reflection/validation_pass_${GITHUB_RUN_ID}.md"; fi
       - name: Upload results
-        uses: actions/upload-artifact@v3
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: validation
-          path: reflection/validation_pass_${{ github.run_id }}.md
-name: Validate
-
-on:
-  push:
-    branches:
-      - main
-      - 'codex/*'
-
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.x'
-      - name: Install deps
-        run: pip install -r requirements.txt
-      - name: Get changed files
-        id: files
-        run: |
-          git fetch origin ${{ github.event.before }}
-          echo "files=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E '\.(md|yaml)$' | tr '\n' ' ')" >> $GITHUB_OUTPUT
-      - name: Check front matter
-        run: |
-          files="${{ steps.files.outputs.files }}"
-          if [ -n "$files" ]; then
-            python scripts/check_frontmatter.py $files
-          fi
-      - name: Check tag compliance
-        run: |
-          files="${{ steps.files.outputs.files }}"
-          if [ -n "$files" ]; then
-            python scripts/check_tags.py $files
-          fi
-      - name: Lint links
-        run: |
-          files="${{ steps.files.outputs.files }}"
-          if [ -n "$files" ]; then
-            python scripts/link_lint.py $files
-          fi
-      - name: Record validation
-        if: always()
-        run: |
-          mkdir -p reflection
-          echo "# Validation Run" > reflection/validation_pass_${{ github.run_id }}.md
-          echo "badge_increments: '+2 XP'" >> reflection/validation_pass_${{ github.run_id }}.md
-          echo "tags: ['#csos/ISML']" >> reflection/validation_pass_${{ github.run_id }}.md
-      - name: Summarize validation
-        if: always()
-        run: |
-          mkdir -p codex_logs
-          echo "validator: frontmatter_and_tags" > codex_logs/validation_run_${{ github.run_id }}.md
-          echo "files: ${{ steps.files.outputs.files }}" >> codex_logs/validation_run_${{ github.run_id }}.md
-          echo "status: ${{ job.status }}" >> codex_logs/validation_run_${{ github.run_id }}.md
-      - name: Upload results
-        uses: actions/upload-artifact@v3
-        with:
-          name: validation
-          path: reflection/validation_pass_${{ github.run_id }}.md
-      - name: Log validation summary
-        if: always()
-        run: |
-          ts=$(date +%s)
-          echo "- run_id: ${{ github.run_id }}" >> codex_logs/validation_run_${ts}.md
-          echo "  branch: ${{ github.ref }}" >> codex_logs/validation_run_${ts}.md
-          echo "  result: ${{ job.status }}" >> codex_logs/validation_run_${ts}.md
+          path: reflection/validation_run_${{ github.run_id }}.md
+          if-no-files-found: error

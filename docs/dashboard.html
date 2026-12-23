@@ -15,32 +15,64 @@
   <hr>
 </div>
 <p>CSV: C:\Users\cardi\Git\data\active_ripple\status\daily_summary.csv</p>
-<table id="t"><thead><tr><th>timestamp</th><th>rows</th><th>q1_ms</th><th>q2_ms</th><th>q3_ms</th><th>duration_s</th><th>p95_ms</th></tr></thead><tbody></tbody></table>
+<table id="t"><thead><tr><th>timestamp</th><th>rows</th><th>q1_ms</th><th>q2_ms</th><th>q3_ms</th><th>duration_s</th><th>canary max (ms; not p95)</th></tr></thead><tbody></tbody></table>
 <script>
 async function load(){
-  const path = 'file:///C:/Users/cardi/Git/data/active_ripple/status/daily_summary.csv';
-  const res = await fetch(path).catch(()=>null);
-  if(!res){document.body.insertAdjacentHTML('beforeend','<p>Open the CSV in Excel if browser blocks file://</p>');return}
-  const text = await res.text();
-  const rows = text.trim().split(/\r?\n/).slice(1).map(r=>r.split(','));
-  const tbody = document.querySelector('#t tbody');
-  rows.slice(-30).forEach(r=>{const tr=document.createElement('tr'); r.forEach(c=>{const td=document.createElement('td'); td.textContent=c; tr.appendChild(td)}); tbody.appendChild(tr)});
-  // Status panel
-  if(rows.length){
-    const last = rows[rows.length-1];
-    const ts = last[0]; const rowsNum = last[1]; const p95 = last[6];
-    document.getElementById('s-last').textContent = `Last run: ${ts} — rows=${rowsNum} p95_ms=${p95}`;
-  }
-  try {
-    const ded = await fetch('file:///C:/Users/cardi/Git/data/active_ripple/status/dedupe_report.csv').then(r=>r.text());
-    const lines = ded.trim().split(/\r?\n/); const n = Math.max(0, lines.length-1);
-    document.getElementById('s-dedupe').textContent = `Dedupe report entries: ${n}`;
-  } catch {}
-  try {
-    const leg = await fetch('file:///C:/Users/cardi/Git/data/active_ripple/ops_ledger.md').then(r=>r.text());
-    const le = leg.trim().split(/\r?\n/).slice(-2).join(' | ');
-    document.getElementById('s-ledger').textContent = `Ledger: ${le}`;
-  } catch {}
+  const base='file:///C:/Users/cardi/Git/data/active_ripple/';
+  const set=(id,msg)=>document.getElementById(id).textContent=msg;
+  const read=async function(path){
+    const res=await fetch(base+path);
+    if(res.ok===false) throw Error('HTTP '+res.status);
+    return await res.text();
+  };
+  const lines=t=>t.split(/\r?\n/).filter(l=>l.trim()!=='');
+  // Known numerical CSV format; tolerate legacy six-column header with seven-column rows.
+  const split=l=>l.split(',').map(v=>v.trim().replace(/^"(.*)"$/,'$1'));
+  const numeric=v=>v!==''&&Number.isFinite(Number(v))&&Number(v)>=0;
+  try{
+    const raw=lines(await read('status/daily_summary.csv'));
+    const header=split(raw[0]||'').join(',');
+    const known=header==='timestamp,rows,q1_ms,q2_ms,q3_ms,duration_s'||header==='timestamp,rows,q1_ms,q2_ms,q3_ms,duration_s,p95_ms';
+    if(!known){set('s-last','Measurement unavailable: missing or unrecognized CSV header.');}
+    else {
+      const parsed=raw.slice(1).map(split);
+      const valid=parsed.filter(r=>(r.length===6||r.length===7)&&Number.isFinite(Date.parse(r[0]))&&r.slice(1).every(numeric)&&Number.isSafeInteger(Number(r[1])));
+      const rejected=parsed.length-valid.length;
+      const tbody=document.querySelector('#t tbody');
+      valid.slice(-30).forEach(r=>{
+        const tr=document.createElement('tr');const mx=Math.max(...r.slice(2,5).map(Number));
+        [...r.slice(0,6),String(mx)].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td)});tbody.appendChild(tr);
+      });
+      if(valid.length){
+        const last=valid.reduce((a,b)=>Date.parse(a[0])>Date.parse(b[0])?a:b);
+        const max=Math.max(...last.slice(2,5).map(Number));
+        const legacy=last.length===7&&Number(last[6])!==max?' (legacy seventh value differs: '+last[6]+')':'';
+        set('s-last',`Last recorded measurement: ${last[0]} — notes rows=${last[1]}; canary max=${max} ms${legacy}; p95 not measured. ${valid.length} valid / ${parsed.length} data rows; ${rejected} malformed. Freshness not established.`);
+      } else set('s-last',`No valid measurement rows; ${rejected} malformed. Measurement unavailable.`);
+    }
+  }catch{set('s-last','Measurement unavailable: CSV read failed; count and latency unknown.');}
+  try{
+    const raw=lines(await read('status/dedupe_report.csv'));
+    if(split(raw[0]||'').join(',')!=='content_hash,source_id,count') set('s-dedupe','Dedupe report unavailable: missing or unrecognized group header.');
+    else{
+      const rows=raw.slice(1).map(split);
+      const valid=rows.filter(r=>r.length===3&&r[0]&&r[1]&&Number.isSafeInteger(Number(r[2]))&&Number(r[2])>=1);
+      const unique=new Set(valid.map(r=>JSON.stringify(r.slice(0,2))));
+      const malformed=rows.length-valid.length;
+      const repeated=valid.length-unique.size;
+      if(!rows.length)set('s-dedupe','Dedupe report: header only, 0 groups. Input size and successful processing unknown.');
+      else if(malformed||repeated)set('s-dedupe',`Dedupe report: ${valid.length} valid group rows / ${rows.length}; ${malformed} malformed, ${repeated} repeated group rows. Duplicate count unknown.`);
+      else set('s-dedupe',`Dedupe report: ${valid.length} observed groups, ${valid.reduce((s,r)=>s+Number(r[2]),0)} reported records, ${valid.reduce((s,r)=>s+Number(r[2])-1,0)} excess records within those groups. Corpus coverage and processing freshness unknown.`);
+    }
+  }catch{set('s-dedupe','Dedupe report unavailable: read failed; group and duplicate counts unknown.');}
+  try{
+    const raw=lines(await read('ops_ledger.md'));
+    const event=raw.map(l=>({l,m:l.match(/^\s*-\s+(\S+)\s+[-—]\s+(RUN|SKIP|FAIL|FAILED|ERROR)\s+nightly\b/i)})).filter(x=>x.m&&Number.isFinite(Date.parse(x.m[1])));
+    if(event.length){
+      const last=event.reduce((a,b)=>Date.parse(a.m[1])>Date.parse(b.m[1])?a:b);
+      set('s-ledger',`Last recorded nightly event: ${last.l.replace(/^\s*-\s+/,'')}; ledger entry is not proof every child succeeded.`);
+    } else set('s-ledger','No recognized dated nightly events in readable ledger; execution status unknown.');
+  }catch{set('s-ledger','Nightly ledger unavailable: read failed; execution status unknown.');}
 }
 load();
 </script>
